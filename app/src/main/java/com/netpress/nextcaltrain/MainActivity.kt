@@ -8,12 +8,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.netpress.nextcaltrain.ui.theme.NextCaltrainTheme
+import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -50,12 +52,23 @@ fun NextCaltrainApp() {
             val vm: TripViewModel = viewModel(
                 factory = TripViewModelFactory(state.schedule, context),
             )
+            val alertFeed: AlertFeedViewModel = viewModel()
             val navController = rememberNavController()
 
             NavHost(navController = navController, startDestination = "home") {
                 composable("home") { entry ->
+                    val alerts by alertFeed.alerts.collectAsStateWithLifecycle()
+                    LaunchedEffect(entry) {
+                        entry.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                            while (true) {
+                                alertFeed.refreshIfDue()
+                                delay(1000L)
+                            }
+                        }
+                    }
                     HomeScreen(
                         vm = vm,
+                        alerts = alerts,
                         onNavigateToTripList = entry.ifResumed { navController.navigate("tripList") },
                         onNavigateToAbout = entry.ifResumed { navController.navigate("about") },
                         onNavigateToStationSelection = entry.ifResumed { navController.navigate("stationSelection") },

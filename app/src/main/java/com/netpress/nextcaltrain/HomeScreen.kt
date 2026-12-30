@@ -32,6 +32,7 @@ import kotlinx.coroutines.delay
 @Composable
 fun HomeScreen(
     vm: TripViewModel,
+    alerts: List<ServiceAlert> = emptyList(),
     onNavigateToTripList: (() -> Unit)? = null,
     onNavigateToAbout: (() -> Unit)? = null,
     onNavigateToStationSelection: (() -> Unit)? = null,
@@ -58,6 +59,8 @@ fun HomeScreen(
     val isSelectedPast = selectedTrip?.let { goodTimes.inThePast(it.depart) } ?: false
     val isSelectedFuture = selectedTrip?.isFuture ?: false
     val isSelectedDeparting = selectedTrip?.let { goodTimes.departing(it.depart) } ?: false
+
+    val alertText = ServiceAlert.text(alerts, selectedTrip, vm.swapped)
 
     val ringColor = when {
         noTrains || isSelectedFuture || vm.swapped || isSelectedPast -> colors.calSwapped
@@ -190,6 +193,19 @@ fun HomeScreen(
                 .background(colors.iconCircleBackground),
         ) {
             Icon(Icons.Filled.CalendarMonth, contentDescription = "Create calendar event", tint = colors.appText)
+        }
+
+        // The selected train's alert, between the buttons and the ring
+        if (alertText.isNotEmpty()) {
+            AlertStrip(
+                text = alertText,
+                modifier = Modifier
+                    .padding(top = (8.dp + AppStyle.iconButtonSizeDp.dp) * 2 + 8.dp)
+                    .windowInsetsPadding(
+                        WindowInsets.systemBars.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+                    )
+                    .align(Alignment.TopStart),
+            )
         }
 
         // Ring — decorative only, centered on full screen
