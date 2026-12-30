@@ -39,7 +39,7 @@ class ServiceAlertSpec : DescribeSpec({
                     val period = 1_000_000L until 2_000_000L
 
                     ServiceAlert.fetchFromNetwork(fakeHttp) shouldBe
-                        listOf(ServiceAlert(listOf(805), "Train 805 is running late.", listOf(period)))
+                        listOf(ServiceAlert(listOf(805), emptyList(), "Train 805 is running late.", listOf(period)))
                 }
             }
         }
@@ -53,7 +53,29 @@ class ServiceAlertSpec : DescribeSpec({
         }
 
         context("with an alert for a station") {
-            beforeEach { entity = """{"AgencyId":"CT","StopId":"san_mateo"}""" }
+            beforeEach {
+                header = "Board on the southbound tracks."
+                entity = """{"AgencyId":"CT"},{"AgencyId":"CT","StopId":"palo_alto"}"""
+            }
+
+            it("has the station id") {
+                runTest { ServiceAlert.fetchFromNetwork(fakeHttp).first().stopIds shouldBe listOf("palo_alto") }
+            }
+        }
+
+        context("with a station notice that names a train") {
+            beforeEach { entity = """{"AgencyId":"CT","StopId":"palo_alto"}""" }
+
+            it("leaves it out") {
+                runTest { ServiceAlert.fetchFromNetwork(fakeHttp).shouldBeEmpty() }
+            }
+        }
+
+        context("with a notice for most stations") {
+            beforeEach {
+                header = "Arrive early."
+                entity = stationIds.values.joinToString(",") { """{"AgencyId":"CT","StopId":"${it.first()}"}""" }
+            }
 
             it("leaves it out") {
                 runTest { ServiceAlert.fetchFromNetwork(fakeHttp).shouldBeEmpty() }
@@ -77,6 +99,8 @@ class ServiceAlertSpec : DescribeSpec({
         fun tripOn(vararg trainIds: Int) =
             Trip(id = trainIds.first(), legs = trainIds.map { Leg(it, "Palo Alto", 480) }, arrive = 540)
 
+        fun stationAlert(stopId: String, text: String) = ServiceAlert(emptyList(), listOf(stopId), text)
+
         var alerts = emptyList<ServiceAlert>()
         var trip: Trip? = null
         var swapped = false
@@ -84,8 +108,8 @@ class ServiceAlertSpec : DescribeSpec({
 
         beforeEach {
             alerts = listOf(
-                ServiceAlert(listOf(503, 105), "503 runs ahead of 105"),
-                ServiceAlert(listOf(805), "805 is late"),
+                ServiceAlert(listOf(503, 105), emptyList(), "503 runs ahead of 105"),
+                ServiceAlert(listOf(805), emptyList(), "805 is late"),
             )
             trip = tripOn(503)
             swapped = false
@@ -109,6 +133,24 @@ class ServiceAlertSpec : DescribeSpec({
             it("is both alerts") { text shouldBe "503 runs ahead of 105 • 805 is late" }
         }
 
+        context("with an alert for the origin") {
+            beforeEach { alerts = listOf(stationAlert("palo_alto", "Board southbound")) }
+
+            it("is that alert") { text shouldBe "Board southbound" }
+        }
+
+        context("with an alert for one of the origin's platforms") {
+            beforeEach { alerts = listOf(stationAlert("70171", "Board southbound")) }
+
+            it("is that alert") { text shouldBe "Board southbound" }
+        }
+
+        context("with an alert for another station") {
+            beforeEach { alerts = listOf(stationAlert("san_mateo", "No elevator")) }
+
+            it("is empty") { text.shouldBeEmpty() }
+        }
+
         context("for tomorrow's train with the same number") {
             beforeEach { trip = tripOn(503).copy(isFuture = true) }
 
@@ -128,19 +170,19 @@ class ServiceAlertSpec : DescribeSpec({
         }
 
         context("during the active period") {
-            beforeEach { alerts = listOf(ServiceAlert(listOf(503), "Late", listOf(1000L until 2000L))) }
+            beforeEach { alerts = listOf(ServiceAlert(listOf(503), emptyList(), "Late", listOf(1000L until 2000L))) }
 
             it("is that alert") { text shouldBe "Late" }
         }
 
         context("after the active period") {
-            beforeEach { alerts = listOf(ServiceAlert(listOf(503), "Late", listOf(0L until 1000L))) }
+            beforeEach { alerts = listOf(ServiceAlert(listOf(503), emptyList(), "Late", listOf(0L until 1000L))) }
 
             it("is empty") { text.shouldBeEmpty() }
         }
 
         context("before the active period") {
-            beforeEach { alerts = listOf(ServiceAlert(listOf(503), "Late", listOf(1001L until 2000L))) }
+            beforeEach { alerts = listOf(ServiceAlert(listOf(503), emptyList(), "Late", listOf(1001L until 2000L))) }
 
             it("is empty") { text.shouldBeEmpty() }
         }
